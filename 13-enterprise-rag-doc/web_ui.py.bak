@@ -1,0 +1,235 @@
+import streamlit as st
+import requests
+import os
+import io
+import json
+import jieba
+import docx  # 🌟 新增：用于解析 Word
+from rank_bm25 import BM25Okapi
+from dotenv import load_dotenv
+from pypdf import PdfReader
+import re
+from langchain_text_splitters import RecursiveCharacterTextSplitter
+from langchain_community.embeddings import FastEmbedEmbeddings
+from langchain_community.vectorstores import FAISS
+
+load_dotenv()
+st.set_page_config(page_title="企业级 AI 助手", page_icon="🤖", layout="wide")
+
+# ================= 千问风 灰白明亮主题 CSS =================
+st.markdown("""
+<style>
+    /* 强制全局亮色背景，文字黑色 */
+    .stApp {
+        background-color: #FFFFFF; 
+        color: #1F2329;
+    }
+    
+    /* 隐藏 Streamlit 默认顶部菜单和底部 */
+    #MainMenu {visibility: hidden;}
+    header {visibility: hidden;}
+    footer {visibility: hidden;}
+    
+    /* 调整聊天区域的宽度 */
+    .block-container {
+        max-width: 900px !important;
+        padding-top: 2rem !important;
+    }
+    
+    /* 侧边栏背景改为浅灰色 */
+    [data-testid="stSidebar"] {
+        background-color: #F7F8FA !important;
+        border-right: 1px solid #EAEAEA;
+    }
+    
+    /* 用户气泡（右侧，浅蓝色） */
+    [data-testid="stChatMessage"]:has(div[data-testid="chatAvatarIcon-user"]) {
+        background-color: #E8F3FF !important;
+        border-radius: 12px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        color: #1F2329 !important;
+    }
+    
+    /* AI 气泡（左侧，纯白带阴影） */
+    [data-testid="stChatMessage"]:has(div[data-testid="chatAvatarIcon-assistant"]) {
+        background-color: #FFFFFF !important;
+        border-radius: 12px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+        border: 1px solid #F0F0F0;
+        color: #1F2329 !important;
+    }
+    
+    /* 气泡内的文字强制黑色 */
+    [data-testid="stChatMessage"] p, [data-testid="stChatMessage"] li {
+        color: #1F2329 !important;
+        font-size: 15px;
+    }
+    
+    /* 代码块背景色调整（防止暗色主题残留） */
+    [data-testid="stChatMessage"] code {
+        background-color: #F3F4F6 !important;
+        color: #D946EF !important;
+    }
+    
+    /* 底部输入框美化 */
+    .stChatInput {
+        background-color: #FFFFFF !important;
+        box-shadow: 0 4px 16px rgba(0,0,0,0.08);
+        border-radius: 24px;
+    }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("🤖 企业级 AI 助手")
+
+DEEPSEEK_API_KEY = os.getenv("DEEPSEEK_API_KEY") or (st.secrets["DEEPSEEK_API_KEY"] if "DEEPSEEK_API_KEY" in st.secrets else None)
+
+# ---------------- 侧边栏：文档管理 ----------------
+with st.sidebar:
+    st.header("📂 知识库管理 (可选)")
+    # 🌟 新增了 docx 支持
+    uploaded_files = st.file_uploader("上传文档 (PDF / TXT / Word)", type=["pdf", "txt", "docx"], accept_multiple_files=True)
+    
+    if st.button("🔄 重新构建知识库"):
+        if uploaded_files:
+            st.session_state.clear()
+            st.rerun()
+        else:
+            st.warning("请先上传文件！")
+
+    if st.button("🗑️ 清空聊天记录"):
+        st.session_state.messages = []
+        st.rerun()
+
+# ---------------- 状态栏 ----------------
+if uploaded_files:
+    st.success(f"📚 **当前模式：企业知识库问答**。AI 将基于您上传的 {len(uploaded_files)} 个文档进行回答。")
+else:
+    st.info("💬 **当前模式：通用 AI 聊天**。如需基于文档问答，请先在左侧上传。")
+
+# ---------------- 解析与建库逻辑 ----------------
+@st.cache_resource(show_spinner=False)
+def process_multiple_docs(files_data):
+    all_chunks = []
+    text_splitter = RecursiveCharacterTextSplitter(chunk_size=300, chunk_overlap=50)
+    
+    for file_name, file_bytes in files_data:
+        # 1. 解析 PDF
+        if file_name.endswith(".pdf"):
+            reader = PdfReader(io.BytesIO(file_bytes))
+            raw_text = "".join([page.extract_text() + "\n" for page in reader.pages if page.extract_text()])
+        
+        # 2. 解析 TXT
+        elif file_name.endswith(".txt"):
+            raw_text = file_bytes.decode("utf-8")
+            
+        # 🌟 3. 解析 Word (docx)
+        elif file_name.endswith(".docx"):
+            doc = docx.Document(io.BytesIO(file_bytes))
+            raw_text = "\n".join([para.text for para in doc.paragraphs if para.text.strip()])
+            
+        else:
+            continue
+            
+        # 4. 数据清洗（去乱码、去多余空行）
+        clean_text = re.sub(r'\n\s*\n', '\n\n', raw_text)
+        clean_text = re.sub(r'[^\u4e00-\u9fa5a-zA-Z0-9\s，。！？：；,.!?:;()（）\-\n]', '', clean_text)
+        all_chunks.extend(text_splitter.split_text(clean_text))
+        
+    embeddings = FastEmbedEmbeddings()
+    vectorstore = FAISS.from_texts(all_chunks, embeddings)
+    return all_chunks, vectorstore
+
+# ---------------- 主界面：聊天记录展示 ----------------
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# ---------------- 动态输入框 ----------------
+placeholder_text = "基于知识库提问..." if uploaded_files else "通用聊天..."
+prompt = st.chat_input(placeholder_text)
+
+# ---------------- 核心处理逻辑 ----------------
+if prompt:
+    # 1. 渲染用户输入
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+
+    # 2. 渲染 AI 回答
+    with st.chat_message("assistant"):
+        messages = []
+        context = ""
+        
+        # 【混合检索逻辑】
+        if uploaded_files:
+            if "vectorstore" not in st.session_state or "chunks" not in st.session_state:
+                with st.spinner(f"🔍 首次提问，正在解析文档并构建双重索引..."):
+                    files_data = [(f.name, f.getvalue()) for f in uploaded_files]
+                    chunks, vectorstore = process_multiple_docs(files_data)
+                    st.session_state.chunks = chunks
+                    st.session_state.vectorstore = vectorstore
+            
+            # A. 向量检索
+            docs = st.session_state.vectorstore.similarity_search(prompt, k=2)
+            vector_texts = [d.page_content for d in docs]
+            
+            # B. BM25 关键词检索
+            tokenized_chunks = [list(jieba.cut(chunk)) for chunk in st.session_state.chunks]
+            bm25 = BM25Okapi(tokenized_chunks)
+            tokenized_query = list(jieba.cut(prompt))
+            bm25_scores = bm25.get_scores(tokenized_query)
+            top_3_idx = sorted(range(len(bm25_scores)), key=lambda i: bm25_scores[i], reverse=True)[:2]
+            bm25_texts = [st.session_state.chunks[i] for i in top_3_idx]
+            
+            # C. 混合去重合并
+            hybrid_texts = list(dict.fromkeys(vector_texts + bm25_texts))
+            context = "\n---\n".join(hybrid_texts)
+            
+            messages.append({"role": "system", "content": f"请严格根据以下资料回答。如果资料中没有，请直接回答'资料未提及'，绝不编造。\n【资料】：\n{context}"})
+            st.markdown("> 🔍 **已启动混合检索（向量 + 关键词），正在生成回答...**")
+        else:
+            messages.append({"role": "system", "content": "你是一个聪明、专业的 AI 助手，请直接回答用户的问题。"})
+
+        # 注入历史记录
+        for m in st.session_state.messages[-4:]:
+            messages.append(m)
+
+        # 【流式输出 API 请求】
+        url = "https://api.deepseek.com/chat/completions"
+        headers = {"Authorization": f"Bearer {DEEPSEEK_API_KEY}"}
+        data = {"model": "deepseek-chat", "messages": messages, "stream": True}
+        
+        try:
+            res = requests.post(url, headers=headers, json=data, stream=True)
+            
+            def generate_chunks():
+                for line in res.iter_lines():
+                    if line:
+                        decoded_line = line.decode('utf-8')
+                        if decoded_line.startswith('data: '):
+                            json_str = decoded_line[6:]
+                            if json_str != '[DONE]':
+                                try:
+                                    chunk = json.loads(json_str)
+                                    delta = chunk['choices'][0]['delta']
+                                    if 'content' in delta:
+                                        yield delta['content']
+                                except:
+                                    pass
+            
+            answer = st.write_stream(generate_chunks())
+            st.session_state.messages.append({"role": "assistant", "content": answer})
+            
+            if uploaded_files:
+                with st.expander("查看本次检索到的原文片段"):
+                    st.write(context)
+                    
+        except Exception as e:
+            st.error(f"调用大模型出错：{e}")

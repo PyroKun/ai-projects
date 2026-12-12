@@ -1,0 +1,12 @@
+# 需 streamlit>=1.36（data-testid 与 st.status 依赖）
+streamlit
+requests
+python-dotenv
+pypdf
+python-docx
+jieba
+rank-bm25
+langchain-community
+langchain-text-splitters
+faiss-cpu
+fastembed
