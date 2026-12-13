@@ -1,0 +1,10 @@
+# 售后 Agent 运行依赖
+# 运行环境：Python 3.13（与 E:\ai-projects\02-rag-kb\.venv 一致）
+
+requests>=2.31
+python-dotenv>=1.0
+streamlit>=1.36
+pandas>=2.0
+fastembed>=0.3          # 本地中文向量模型 bge-small-zh-v1.5（首次约 90MB）
+numpy>=1.26
+jieba>=0.42             # 中文分词（BM25 用）

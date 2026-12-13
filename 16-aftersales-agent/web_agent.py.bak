@@ -1,0 +1,141 @@
+import uuid
+
+import pandas as pd
+import sqlite3
+import streamlit as st
+
+from agent_core import run_agent
+from agent_tools import list_events
+
+st.set_page_config(page_title="企业级售后 Agent", page_icon="🛠️", layout="wide")
+
+# 千问风 CSS
+st.markdown("""
+<style>
+    .stApp { background-color: #F7F8FA; }
+    #MainMenu {visibility: hidden;} header {visibility: hidden;}
+    .block-container { max-width: 1100px; padding-top: 1rem; }
+    [data-testid="stSidebar"] { background-color: #FFFFFF; border-right: 1px solid #EAEAEA; }
+    .stChatMessage { background-color: #FFFFFF !important; border-radius: 12px; box-shadow: 0 2px 6px rgba(0,0,0,0.05); }
+</style>
+""", unsafe_allow_html=True)
+
+st.title("🛠️ 企业级智能售后排障与工单系统")
+
+# ---------------- 初始化状态 ----------------
+if "messages" not in st.session_state:
+    st.session_state.messages = []
+if "pending_action" not in st.session_state:
+    st.session_state.pending_action = None
+if "operator_id" not in st.session_state:
+    # 会话级操作员身份：工单归属由它决定，模型无法伪造
+    st.session_state.operator_id = f"OP-{uuid.uuid4().hex[:6].upper()}"
+
+# ---------------- 侧边栏：工单数据看板 ----------------
+with st.sidebar:
+    st.caption(f"当前操作员：`{st.session_state.operator_id}`")
+    st.header("📊 实时工单看板")
+    conn = sqlite3.connect('aftersales.db')
+    df = pd.read_sql_query(
+        "SELECT id, equipment_model, status, operator_id FROM tickets ORDER BY created_at DESC", conn)
+    conn.close()
+
+    if not df.empty:
+        st.dataframe(df, hide_index=True, use_container_width=True)
+
+        # 审计日志：append-only，谁在什么时候改了什么
+        with st.expander("🧾 工单审计日志"):
+            pick = st.selectbox("选择工单", df["id"].tolist())
+            events = list_events(pick, limit=10)
+            if events:
+                st.dataframe(pd.DataFrame(events), hide_index=True, use_container_width=True)
+            else:
+                st.info("该工单暂无事件记录。")
+    else:
+        st.info("暂无工单。")
+
+    if st.button("🗑️ 清空会话记录"):
+        st.session_state.messages = []
+        st.session_state.pending_action = None
+        st.rerun()
+
+# ---------------- 主聊天界面 ----------------
+st.markdown("💡 **你可以试试对 Agent 说：**")
+c1, c2, c3 = st.columns(3)
+if c1.button("📝 报修：3号注塑机漏油"):
+    st.session_state.messages.append({"role": "user", "content": "帮我建个单，3号注塑机漏油了，初步建议停机检查密封圈。"})
+    st.rerun()
+if c2.button("🔍 查手册：E1003 怎么处理"):
+    st.session_state.messages.append({"role": "user", "content": "E1003 液压油泄漏怎么处理？"})
+    st.rerun()
+if c3.button("🚨 改单：把工单标记为已解决"):
+    st.session_state.messages.append({"role": "user", "content": "修好了，把 TK-E7185A 标记为已解决。"})
+    st.rerun()
+
+st.divider()
+
+# 渲染历史聊天记录
+for msg in st.session_state.messages:
+    with st.chat_message(msg["role"]):
+        st.markdown(msg["content"])
+
+# 聊天输入框
+if prompt := st.chat_input("请输入你的指令..."):
+    st.session_state.messages.append({"role": "user", "content": prompt})
+    with st.chat_message("user"):
+        st.markdown(prompt)
+    st.rerun()  # 刷新页面以显示上面的用户消息
+
+# 处理最后一条用户消息（如果还没被 Agent 回答）
+if st.session_state.messages and st.session_state.messages[-1]["role"] == "user":
+    user_input = st.session_state.messages[-1]["content"]
+
+    with st.chat_message("assistant"):
+        with st.spinner("Agent 正在思考..."):
+            # 截取最近几轮对话作为上下文
+            history_for_api = st.session_state.messages[-5:-1]
+
+            result = run_agent(
+                user_input,
+                history_for_api,
+                operator_id=st.session_state.operator_id,
+                session_id=st.session_state.operator_id,
+            )
+
+            if result["type"] == "answer":
+                st.markdown(result["content"])
+                st.session_state.messages.append({"role": "assistant", "content": result["content"]})
+                st.rerun()
+
+            elif result["type"] == "degraded":
+                # 主备模型都不可用时的末级降级：确定性话术，不编造
+                st.error(result["content"])
+                st.session_state.messages.append({"role": "assistant", "content": result["content"]})
+                st.rerun()
+
+            elif result["type"] == "confirm_needed":
+                # 🌟 展示高危操作的二次确认 UI
+                st.warning(result["msg"])
+                st.session_state.pending_action = result
+
+# ================= 渲染并处理高危操作的确认 =================
+if st.session_state.pending_action:
+    action = st.session_state.pending_action
+    st.info(f"确认单号：`{action['confirm_id'][:8]}…`（10 分钟内有效，过期需重新发起）")
+    col1, col2 = st.columns([1, 4])
+
+    if col1.button("✅ 确认执行", type="primary"):
+        from agent_core import execute_confirmed
+        # 只有用户亲自点了按钮，才真正走「重新业务校验 → 幂等 → 写库 → 审计」
+        res = execute_confirmed(action["confirm_id"], st.session_state.operator_id)
+        st.session_state.messages.append(
+            {"role": "assistant", "content": ("操作已执行：" if res["ok"] else "操作未执行：") + res["msg"]})
+        st.session_state.pending_action = None
+        st.rerun()
+
+    if col2.button("❌ 取消操作"):
+        from agent_core import cancel_confirmed
+        res = cancel_confirmed(action["confirm_id"])
+        st.session_state.messages.append({"role": "assistant", "content": res["msg"]})
+        st.session_state.pending_action = None
+        st.rerun()

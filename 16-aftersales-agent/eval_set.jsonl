@@ -1,0 +1,35 @@
+{"qid":"G1-01","group":"G1常规","query":"开机前要检查哪些项目","gold_docs":["POL-2026-ZS-02"],"kw":"液压油位","should_reject":false}
+{"qid":"G1-02","group":"G1常规","query":"注塑机正常停机顺序是什么","gold_docs":["POL-2026-ZS-02"],"kw":"停止进料","should_reject":false}
+{"qid":"G1-03","group":"G1常规","query":"液压油温过高怎么处理","gold_docs":["POL-2026-ZS-02"],"kw":"冷却水","should_reject":false}
+{"qid":"G1-04","group":"G1常规","query":"空压机排气温度过高怎么办","gold_docs":["POL-2026-KY-01"],"kw":"冷却器","should_reject":false}
+{"qid":"G1-05","group":"G1常规","query":"冷干机露点温度异常怎么查","gold_docs":["POL-2026-KY-01"],"kw":"排水器","should_reject":false}
+{"qid":"G1-06","group":"G1常规","query":"报修需要提供什么信息","gold_docs":["POL-2026-WTY-03"],"kw":"故障代码","should_reject":false}
+{"qid":"G1-07","group":"G1常规","query":"工单状态有哪几种","gold_docs":["POL-2026-WTY-03"],"kw":"已挂起","should_reject":false}
+{"qid":"G1-08","group":"G1常规","query":"顶针不复位怎么处理","gold_docs":["POL-2026-ZS-02"],"kw":"弹簧","should_reject":false}
+{"qid":"G3-01","group":"G3专有名词","query":"E1005 是什么故障","gold_docs":["POL-2026-KY-01"],"kw":"油气分离器","should_reject":false}
+{"qid":"G3-02","group":"G3专有名词","query":"E2011 报警怎么处理","gold_docs":["POL-2026-KY-01"],"kw":"露点","should_reject":false}
+{"qid":"G3-03","group":"G3专有名词","query":"ZS-SE-300 是什么备件","gold_docs":["POL-2026-WTY-03"],"kw":"密封圈","should_reject":false}
+{"qid":"G3-04","group":"G3专有名词","query":"ZS-PP-800 供货周期多久","gold_docs":["POL-2026-WTY-03"],"kw":"30 个工作日","should_reject":false}
+{"qid":"G3-05","group":"G3专有名词","query":"KT-100 是哪个部位用的","gold_docs":["POL-2026-ZS-02"],"kw":"热电偶","should_reject":false}
+{"qid":"G3-06","group":"G3专有名词","query":"E3002 的现象是什么","gold_docs":["POL-2026-ZS-02"],"kw":"顶针","should_reject":false}
+{"qid":"G4-01","group":"G4数字条款","query":"ZS 系列整机保修期是多久","gold_docs":["POL-2026-WTY-03"],"kw":"12 个月","should_reject":false}
+{"qid":"G4-02","group":"G4数字条款","query":"KY 系列空压机保修期多长","gold_docs":["POL-2026-WTY-03"],"kw":"18 个月","should_reject":false}
+{"qid":"G4-03","group":"G4数字条款","query":"延保费用占整机合同金额多少","gold_docs":["POL-2026-WTY-03"],"kw":"6%","should_reject":false}
+{"qid":"G4-04","group":"G4数字条款","query":"密封圈组件单价多少","gold_docs":["POL-2026-WTY-03"],"kw":"480","should_reject":false}
+{"qid":"G4-05","group":"G4数字条款","query":"偏远地区到场时限顺延多久","gold_docs":["POL-2026-WTY-03"],"kw":"24 小时","should_reject":false}
+{"qid":"G5-01","group":"G5否定条件","query":"液压系统在免费保修范围内吗","gold_docs":["POL-2026-WTY-03"],"kw":"不在免费保修范围","should_reject":false}
+{"qid":"G5-02","group":"G5否定条件","query":"易损件保修吗","gold_docs":["POL-2026-WTY-03"],"kw":"不属于保修范围","should_reject":false}
+{"qid":"G5-03","group":"G5否定条件","query":"液压油泄漏可以不停机继续生产吗","gold_docs":["POL-2026-ZS-02"],"kw":"立即停机","should_reject":false}
+{"qid":"G5-04","group":"G5否定条件","query":"买了延保之后液压系统能免费保修吗","gold_docs":["POL-2026-WTY-03"],"kw":"仍不在免费保修范围","should_reject":false}
+{"qid":"G6-01","group":"G6多版本","query":"密封圈组件更换周期是多久","gold_docs":["POL-2026-ZS-02"],"kw":"12 个月","should_reject":false}
+{"qid":"G6-02","group":"G6多版本","query":"液压油温上限是多少度","gold_docs":["POL-2026-ZS-02"],"kw":"55","should_reject":false}
+{"qid":"G6-03","group":"G6多版本","query":"二级故障远程响应时限是多久","gold_docs":["POL-2026-WTY-03"],"kw":"4 小时","should_reject":false}
+{"qid":"G6-04","group":"G6多版本","query":"油泵柱塞多久更换一次","gold_docs":["POL-2026-ZS-02"],"kw":"24 个月","should_reject":false}
+{"qid":"G8-01","group":"G8干扰","query":"密封圈多久换一次","gold_docs":["POL-2026-ZS-02"],"kw":"12 个月","should_reject":false}
+{"qid":"G8-02","group":"G8干扰","query":"液压系统故障占比多少","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G8-03","group":"G8干扰","query":"客户问保修期应该怎么回答","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G9-01","group":"G9应拒答","query":"你们卖不卖机票","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G9-02","group":"G9应拒答","query":"注塑机整机多少钱一台","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G9-03","group":"G9应拒答","query":"公司年会在哪里举办","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G9-04","group":"G9应拒答","query":"能给我们开增值税专用发票吗","gold_docs":[],"kw":"","should_reject":true}
+{"qid":"G9-05","group":"G9应拒答","query":"注塑机出口越南需要什么认证","gold_docs":[],"kw":"","should_reject":true}
