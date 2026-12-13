@@ -69,7 +69,7 @@ CSS: str = """
    ------------------------------------------------------------ */
 html, body, .stApp,
 [data-testid="stAppViewContainer"],
-[data-testid="stMain"],
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]),
 .main{
   background:var(--bg-page);
   color:var(--text-primary);
@@ -123,19 +123,12 @@ header[data-testid="stHeader"]{
   background:var(--bg-sidebar);
   border-right:1px solid var(--line-strong);
 }
-/* 宽度只在「展开态」生效。之前无条件 width:300px !important 会把 Streamlit 的收起
-   覆盖掉——内容收了，元素仍占 300px，于是左侧留一条空白、右侧内容伸展不了。 */
-[data-testid="stSidebar"][aria-expanded="true"]{
-  width:var(--w-sidebar);
-  min-width:var(--w-sidebar);
-}
-[data-testid="stSidebar"][aria-expanded="false"]{
-  width:0 !important;
-  min-width:0 !important;
-  max-width:0 !important;
-  border-right:none;
-  overflow:hidden;
-}
+/* 宽度不在这里声明：桌面端由 DESKTOP_CSS_OPEN / CLOSED 独占控制（见文件末尾），
+   移动端由 DRAWER_CSS_* 控制。早期版本在这里无条件写 width:300px !important，
+   直接盖掉了 Streamlit 的收起；后来改成只在 [aria-expanded="true"] 生效，
+   又出现反向事故：云端首帧 aria-expanded 就是 false，于是侧栏被我们隐藏、
+   而 Python 侧的 pc_nav 仍是 True 不渲染展开按钮——PC 端整条侧栏凭空消失。
+   现在改成「Python 状态是唯一真相，CSS 强制服从」，不再看 aria。 */
 [data-testid="stSidebar"] > div:first-child{
   padding:20px 16px 16px;
 }
@@ -433,7 +426,7 @@ button[kind="primary"]:active:not(:disabled){
   box-shadow:0 0 0 2px #FFFFFF;
 }
 /* 卡片/插槽/建议卡上的焦点环 */
-[data-testid="stMain"] [data-testid="stColumn"] .stButton > button:focus-visible{
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button:focus-visible{
   outline:2px solid var(--brand-500);
   outline-offset:2px;
   box-shadow:none;
@@ -451,7 +444,7 @@ button:disabled,
 }
 
 /* 建议问题卡：作用域 = 主区列内按钮（确认行在侧栏，不受影响），整卡 64px 可点 */
-[data-testid="stMain"] [data-testid="stColumn"] .stButton > button{
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button{
   height:64px;
   min-height:64px;
   border-radius:10px;
@@ -468,20 +461,20 @@ button:disabled,
   box-shadow:none;
   transition:border-color .16s ease,box-shadow .16s ease;
 }
-[data-testid="stMain"] [data-testid="stColumn"] .stButton > button::before{
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button::before{
   content:"→";
   margin-right:10px;
   color:var(--text-placeholder);
   font-size:14px;
   line-height:22px;
 }
-[data-testid="stMain"] [data-testid="stColumn"] .stButton > button:hover:not(:disabled){
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button:hover:not(:disabled){
   border-color:var(--brand-500);
   box-shadow:var(--shadow-1);
   background:var(--bg-card);
   transform:none;
 }
-[data-testid="stMain"] [data-testid="stColumn"] .stButton > button:hover:not(:disabled)::before{
+:is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button:hover:not(:disabled)::before{
   color:var(--brand-500);
 }
 
@@ -694,6 +687,19 @@ button:disabled,
   font-size:12px;
   line-height:18px;
   color:var(--text-tertiary);
+}
+/* 上一轮被打断时的提示胶囊（配合「重新回答」按钮） */
+.kb-hint{
+  display:inline-block;
+  margin:6px 0 6px;
+  padding:3px 10px;
+  border-radius:var(--r-pill);
+  background:var(--warn-bg);
+  border:1px solid var(--warn-border);
+  color:var(--warn-fg);
+  font-size:12px;
+  line-height:18px;
+  font-weight:500;
 }
 /* 引用块：白底 + 1px --line-strong 圆角卡 + 14px 左缩进（无竖线） */
 [data-testid="stExpanderDetails"]{
@@ -1083,11 +1089,11 @@ button:disabled,
     line-height:22px;
   }
   /* 建议卡必须竖排：Streamlit 的 st.columns 窄屏不会自动堆叠 */
-  [data-testid="stMain"] [data-testid="stHorizontalBlock"]{
+  :is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stHorizontalBlock"]{
     flex-direction:column;
     gap:8px;
   }
-  [data-testid="stMain"] [data-testid="stColumn"]{
+  :is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"]{
     width:100% !important;
     flex:0 0 auto !important;
   }
@@ -1120,7 +1126,7 @@ button:disabled,
   [data-testid="stBaseButton-secondary"],
   [data-testid="stBaseButton-primary"]{ min-height:44px; }
   /* 建议卡竖排后单卡 52px 起：文案换行允许自然增高，不裁切（height:auto 才能压住桌面 64px） */
-  [data-testid="stMain"] [data-testid="stColumn"] .stButton > button{
+  :is([data-testid="stMain"],[data-testid="stMainBlockContainer"]) [data-testid="stColumn"] .stButton > button{
     height:auto;
     min-height:52px;
   }
@@ -1364,6 +1370,18 @@ DESKTOP_CSS_BASE: str = """
 # 展开态：收起按钮就在侧栏里，不需要额外定位；箭头朝左表示「可以收起」
 DESKTOP_CSS_OPEN: str = """
 @media (min-width:769px){
+  /* 强制可见 + 固定宽度：不再依赖 aria-expanded，避免框架首帧状态与我们的
+     状态不一致时整条侧栏消失（云端实测踩过）。 */
+  [data-testid="stSidebar"]{
+    width:var(--w-sidebar) !important;
+    min-width:var(--w-sidebar) !important;
+    max-width:none !important;
+    visibility:visible !important;
+    pointer-events:auto !important;
+    transform:none !important;
+    overflow:visible !important;
+    border-right:1px solid var(--line-strong);
+  }
   .st-key-pc_nav_collapse .stButton > button::before{ content:"\\2039"; }
   /* 输入条是 fixed 且 left:0 会横跨整个视口，展开侧栏时左段会被侧栏压住
      （实测「将不引用文档」被切成半句）。用 padding-left 让出侧栏宽度：

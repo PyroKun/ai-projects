@@ -407,6 +407,11 @@ def draw_chat_input(placeholder: str, disabled: bool):
 
 
 # ---------------------------------------------------------------- 启动（状态已在页面基座处初始化）
+# 上一次运行被打断（例如流式输出途中又点了一次问题）会留下半截状态：
+# 插槽停在「正在生成回答」、messages 末尾是一条没有回答的用户消息。
+# 每次跑开头先把「进行中」的临时状态清掉，否则它会一直粘在页面上。
+if st.session_state.turn_tone == "active":
+    set_turn("", "idle")
 # ================================================================ 移动端自建菜单开关 + 遮罩
 # 只有主题层支持抽屉时才渲染开关；旧版 ui_theme 下不显示一个点了没反应的按钮，
 # 此时移动端仍可走 Streamlit 自带的折叠入口。
@@ -552,6 +557,15 @@ st.caption("上传企业文档，依据原文回答")
 chip_slot = st.empty()
 render_chip(chip_slot, file_count)
 
+# ================================================================ 先消费 pending 队列
+# 参考卡 / 「重新回答」都只是把文案写进 pending_prompt，这里统一落成用户消息。
+# 顺序很关键：必须排在空态渲染之前。否则卡片和「开始生成」会出现在同一次运行里，
+# 用户能对着正在生成的页面再点一次，第二个 rerun 会把流式请求掐断（线上"卡住"的成因）。
+_early = st.session_state.pending_prompt
+if _early:
+    st.session_state.pending_prompt = None
+    st.session_state.messages.append({"role": "user", "content": _early})
+
 # ================================================================ 空态（只在 0 条消息时整体渲染）
 if not st.session_state.messages:
     st.markdown(EMPTY_HTML, unsafe_allow_html=True)
@@ -576,6 +590,20 @@ for message in st.session_state.messages:
             if message.get("context"):
                 render_context(message["context"], message.get("hits", 0))
 
+# ================================================================ 上一轮没答完 → 给点击重试
+# 复现路径：连点两次参考问题 → 第二个 rerun 掐断正在流的请求 → 用户消息留在列表里、
+# 回答没写进去，页面看起来"卡住"。这里补一个显式入口，把这条消息弹回来重跑，
+# 走的是和打字完全相同的下游链路，不会重复插入用户气泡。
+_last_is_user = bool(st.session_state.messages) and st.session_state.messages[-1].get("role") == "user"
+# 本次运行正在回答时（_early 非空）不要提示"未完成"——那条用户消息就是本轮刚落下的
+if _last_is_user and not _early:
+    st.markdown('<div class="kb-hint">上次回答未完成</div>', unsafe_allow_html=True)
+    if st.button("重新回答", key="retry_last_turn"):
+        _text = st.session_state.messages.pop()["content"]
+        st.session_state.pending_prompt = _text
+        set_turn("", "idle")
+        st.rerun()
+
 # ================================================================ 本轮动作插槽（输入条上方）
 turn_slot = st.empty()
 render_slot(turn_slot)
@@ -586,8 +614,8 @@ typed = draw_chat_input(
     disabled=st.session_state.kb_status == "building",
 )
 if typed:
-    st.session_state.pending_prompt = typed
-prompt = st.session_state.pending_prompt
+    st.session_state.pending_prompt = None
+prompt = typed or _early
 
 # ================================================================ 本轮处理
 if prompt and file_count and st.session_state.kb_status == "idle":
@@ -596,13 +624,14 @@ if prompt and file_count and st.session_state.kb_status == "idle":
 should_build = bool(file_count) and st.session_state.kb_status == "building"
 
 if prompt:
-    st.session_state.pending_prompt = None
     st.session_state.pending_clear_confirm = False
     st.session_state.flash_cleared = False
     st.session_state.last_transcript_backup = []
-    st.session_state.messages.append({"role": "user", "content": prompt})
-    with st.chat_message("user"):
-        st.markdown(prompt)
+    # 手打进来的消息在这里追加；参考卡/重试已在空态之前追加过，不重复插气泡
+    if not _early:
+        st.session_state.messages.append({"role": "user", "content": prompt})
+        with st.chat_message("user"):
+            st.markdown(prompt)
     render_session_count(session_count_slot)
     set_turn("", "idle")
     render_slot(turn_slot)
