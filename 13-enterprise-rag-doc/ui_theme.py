@@ -1365,6 +1365,69 @@ DESKTOP_CSS_BASE: str = """
   .st-key-pc_nav_collapse,
   .st-key-pc_nav_expand{ display:none !important; }
 }
+
+/* ------------------------------------------------------------
+   18. 移动端侧栏文字防溢出（窄屏 / 部署环境字体差异兜底）
+   作用域严格限定：只在 @media (max-width:768px) 内、且必须落在 stSidebar 之下。
+   桌面端（>=769px）与主区一律不命中，故不会改变已验收的 PC 布局与聊天区。
+   背景：本地 320/360/375 三档实测侧栏文字 scrollWidth==clientWidth 不溢出；
+   但部署环境字体更宽 / Streamlit 版本不同时，以下几类 nowrap 文本会被顶破
+   容器或把 flex 子项撑成竖排：品牌名、上传说明、按钮文字、页脚。这里做兜底。
+   ------------------------------------------------------------ */
+@media (max-width:768px){
+  /* 横向兜底：任何子元素都不得把抽屉撑出横向滚动；纵向仍可滚动到底部页脚 */
+  [data-testid="stSidebar"]{
+    overflow-x:hidden;
+    overflow-y:auto;
+  }
+  /* flex/grid 子项默认 min-width:auto 会无视父容器宽度顶破布局，统一归零 */
+  [data-testid="stSidebar"] *,
+  [data-testid="stSidebar"] *::before,
+  [data-testid="stSidebar"] *::after{
+    min-width:0;
+  }
+  /* 文本节点：长英文/URL/中文混排在必要时断行，不超出容器宽度 */
+  [data-testid="stSidebar"] p,
+  [data-testid="stSidebar"] span,
+  [data-testid="stSidebar"] small,
+  [data-testid="stSidebar"] label,
+  [data-testid="stSidebar"] div{
+    max-width:100%;
+    overflow-wrap:break-word;
+    word-break:break-word;
+  }
+  /* 功能列表按钮：Streamlit 默认 white-space:nowrap，窄屏长文案会溢出或竖排，
+     改为可换行 + 居中，长文案自然折成两行且点击目标不缩水 */
+  [data-testid="stSidebar"] button,
+  [data-testid="stSidebar"] .stButton > button{
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+    word-break:break-word;
+    text-align:center;
+  }
+  /* 品牌区：文字列允许收缩；品牌名/副标题保持单行 + 省略号，超长不越界 */
+  [data-testid="stSidebar"] .sb-brand{ min-width:0; }
+  [data-testid="stSidebar"] .sb-brand-text{
+    min-width:0;
+    flex:1 1 auto;
+    overflow:hidden;
+  }
+  [data-testid="stSidebar"] .sb-brand-name,
+  [data-testid="stSidebar"] .sb-brand-sub{
+    display:block;
+    max-width:100%;
+    white-space:nowrap;
+    overflow:hidden;
+    text-overflow:ellipsis;
+  }
+  /* 上传说明与页脚：nowrap 改为可换行，部署环境字体更宽时也不溢出 */
+  [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] small,
+  [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"] span,
+  [data-testid="stSidebar"] .sb-foot p{
+    white-space:normal !important;
+    overflow-wrap:anywhere;
+  }
+}
 """
 
 # 展开态：收起按钮就在侧栏里，不需要额外定位；箭头朝左表示「可以收起」
