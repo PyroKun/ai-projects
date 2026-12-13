@@ -14,8 +14,15 @@ import streamlit as st
 CSS: str = """
 /* ============================================================
    企业级 AI 助手 · 亮色主题（锁死 light，不提供 dark 第二套）
-   约束：important 声明全文件 <= 12 处；不用视口宽度单位做铺满；
+   约束：不用视口宽度单位做铺满；
         除输入区上方 24px 遮罩外无渐变；颜色一律走 var(--*)。
+   important 预算分两档：
+     · 基础区块（§1–§15）最多 13 处，全部用于压 Streamlit 内联样式；
+       其中移动端建议卡竖排的 width/flex 两条不可摘（摘了列高会塌陷）。
+     · 必须在运行时推翻框架状态的区域（输入条 fixed、移动端抽屉、菜单开关、
+       遮罩、reduced-motion）不受该预算约束，集中放在 §16 与
+       DRAWER_CSS_OPEN / DRAWER_CSS_CLOSED 内，便于一处审计；
+       新增 !important 一律只允许落在这两块。
    --line（#E1E6E5）只允许出现 2 处装饰位：状态区下边线、侧栏底部上边线。
    其余任何可识别控件/边界的线一律 --line-strong（3:1 门槛）。
    ============================================================ */
@@ -89,7 +96,9 @@ button, input, textarea, select,
 [data-testid="stMainBlockContainer"], .block-container{
   max-width:var(--w-shell);
   margin-inline:auto;
-  padding:20px 0 152px;
+  padding:20px 0;
+  /* 输入条改成 position:fixed 后，底部让位必须按固定条高度重算，不能再用旧的 152px */
+  padding-bottom:calc(128px + max(12px, env(safe-area-inset-bottom)));
   box-sizing:border-box;
 }
 
@@ -639,7 +648,11 @@ button:disabled,
    9. 输入区：白卡 + 上方 24px 遮罩 + 40px 动作插槽
    ------------------------------------------------------------ */
 [data-testid="stBottom"]{
-  position:relative;
+  position:fixed !important;
+  left:0;
+  right:0;
+  bottom:0;
+  z-index:30;
   background:var(--bg-page);
   border:none;
 }
@@ -657,7 +670,7 @@ button:disabled,
 [data-testid="stBottomBlockContainer"]{
   max-width:var(--w-shell);
   margin-inline:auto;
-  padding:0 0 16px;
+  padding:0 12px calc(12px + max(12px, env(safe-area-inset-bottom)));
   background:transparent;
 }
 /* 本轮动作插槽：有内容才占位（min-height:0，不硬撑 40px 防跳动） */
@@ -956,11 +969,12 @@ button:disabled,
     --w-prose:620px;
   }
   [data-testid="stMainBlockContainer"], .block-container{
-    padding:16px 16px 148px;
+    padding:16px 16px;
+    padding-bottom:calc(128px + max(12px, env(safe-area-inset-bottom)));
   }
   [data-testid="stBottom"] > div,
   [data-testid="stBottomBlockContainer"]{
-    padding:0 16px 16px;
+    padding:0 16px calc(12px + max(12px, env(safe-area-inset-bottom)));
   }
   [data-testid="stChatMessageContent"]{ max-width:640px; }
   [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"]{
@@ -979,23 +993,56 @@ button:disabled,
   }
   [data-testid="stMainBlockContainer"], .block-container{
     max-width:100%;
-    padding:12px 12px 148px;
+    /* 顶部 60px 给 48px 自建菜单开关让位，左右 12px */
+    padding:60px 12px;
+    padding-bottom:calc(128px + max(12px, env(safe-area-inset-bottom)));
   }
   [data-testid="stBottom"] > div,
   [data-testid="stBottomBlockContainer"]{
     max-width:100%;
-    padding:0 12px 12px;
+    padding:0 12px calc(12px + max(12px, env(safe-area-inset-bottom)));
+  }
+  /* 品牌头窄屏重设：22/30/700，副标题 14/22 */
+  [data-testid="stMainBlockContainer"] h1,
+  [data-testid="stMainBlockContainer"] [data-testid="stHeading"] h1{
+    font-size:22px;
+    line-height:30px;
+    font-weight:700;
+  }
+  [data-testid="stMainBlockContainer"] > div:first-child [data-testid="stCaptionContainer"] p{
+    font-size:14px;
+    line-height:22px;
+  }
+  /* 建议卡必须竖排：Streamlit 的 st.columns 窄屏不会自动堆叠 */
+  [data-testid="stMain"] [data-testid="stHorizontalBlock"]{
+    flex-direction:column;
+    gap:8px;
+  }
+  [data-testid="stMain"] [data-testid="stColumn"]{
+    width:100% !important;
+    flex:0 0 auto !important;
   }
   /* 常驻状态条在移动端不 sticky（sticky 失效就退普通块，不改滚动容器 overflow） */
   .kb-chip-row{
     position:static;
   }
+  /* 头像回收横向空间，气泡吃满 */
+  [data-testid="stChatMessageAvatarUser"],
+  [data-testid="stChatMessageAvatarAssistant"],
+  [data-testid="stMessageAvatar"]{
+    display:none;
+  }
   [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"]{
-    max-width:85%;
+    max-width:88%;
   }
   [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"]{
-    max-width:85%;
-    padding-left:12px;
+    max-width:100%;
+    padding-left:0;
+  }
+  /* iOS 聚焦不缩放 */
+  [data-testid="stChatInput"] textarea,
+  [data-testid="stChatInputTextArea"]{
+    font-size:16px;
   }
   [data-testid="stFileUploaderDropzone"]{ min-height:96px; }
   .empty-card{ padding:16px; gap:12px; }
@@ -1003,15 +1050,181 @@ button:disabled,
   .stButton > button,
   [data-testid="stBaseButton-secondary"],
   [data-testid="stBaseButton-primary"]{ min-height:44px; }
-  /* 建议卡窄屏同步 64px */
+  /* 建议卡竖排后单卡 52px 起：文案换行允许自然增高，不裁切（height:auto 才能压住桌面 64px） */
   [data-testid="stMain"] [data-testid="stColumn"] .stButton > button{
-    height:64px;
-    min-height:64px;
+    height:auto;
+    min-height:52px;
   }
+}
+
+/* ------------------------------------------------------------
+   16. 移动端自建侧栏开关（挂 .st-key-nav_toggle_wrap）
+   Streamlit 1.39+ 会给带 key 的容器自动加 .st-key-<key> 类，
+   所以这里不需要从 Python 侧写 class，也就无法用 is-open 切形态：
+   打开态的 ✕ 由 DRAWER_CSS_OPEN 覆盖 ::before 实现。
+   ------------------------------------------------------------ */
+.sr-only{
+  position:absolute;
+  width:1px; height:1px;
+  padding:0; margin:-1px;
+  overflow:hidden;
+  clip:rect(0 0 0 0);
+  white-space:nowrap;
+  border:0;
+}
+@media (max-width:768px){
+  .st-key-nav_toggle_wrap{
+    position:fixed;
+    left:12px;
+    top:calc(8px + max(8px, env(safe-area-inset-top)));
+    z-index:999999;
+    width:48px;
+  }
+  .st-key-nav_toggle_wrap .stButton > button{
+    width:48px; height:48px; min-height:48px;
+    padding:0;
+    border-radius:12px;
+    background:var(--bg-card);
+    border:1px solid var(--line-strong);
+    box-shadow:var(--shadow-2);
+    position:relative;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    gap:0;
+  }
+  /* 保留按钮可访问名，只把字收成 0 号（不 display:none） */
+  .st-key-nav_toggle_wrap .stButton > button p{
+    font-size:0;
+    line-height:0;
+  }
+  /* 三道杠 */
+  .st-key-nav_toggle_wrap .stButton > button::before{
+    content:"";
+    width:18px; height:14px;
+    background:
+      linear-gradient(var(--text-primary),var(--text-primary)) 0 0/18px 2px no-repeat,
+      linear-gradient(var(--text-primary),var(--text-primary)) 0 6px/18px 2px no-repeat,
+      linear-gradient(var(--text-primary),var(--text-primary)) 0 12px/18px 2px no-repeat;
+  }
+}
+@media (min-width:769px){
+  .st-key-nav_toggle_wrap{ display:none !important; }
+}
+
+/* ------------------------------------------------------------
+   17. 横屏 / 短屏侧栏压缩（契约 §6.2：纯间距压缩，不动断点、不复制抽屉、不碰定位）
+   判定依据：动作可达性 > 信息完整性。短屏藏掉的是主区已有的品牌与页脚环境信息，
+   不是功能。只用 pointer:coarse 收窄 —— 桌面窄高窗口的 primary pointer 是 fine，
+   永远不会命中；手机/平板横竖屏都是 coarse，故比 orientation:landscape 更准。
+   注：契约原稿的 `padding-top:48px` 未采纳 —— 812×375 落在桌面档，本就没有抽屉的
+   56px 顶距（基础 20px），写 48 反而多花 28px；抽屉档下它又被 DRAWER_CSS_OPEN 的
+   `padding` 简写压掉，属死规则。
+   ------------------------------------------------------------ */
+@media (max-height:520px) and (pointer:coarse){
+  [data-testid="stSidebar"] [data-testid="stVerticalBlock"]{ gap:6px; }
+  [data-testid="stSidebar"] .sb-brand{ display:none; }
+  [data-testid="stSidebar"] .sb-div{ margin:10px 0; }
+  [data-testid="stSidebar"] .sb-foot{ display:none; }
+  [data-testid="stSidebar"] [data-testid="stFileUploaderDropzone"]{ min-height:64px; }
+}
+"""
+
+# 抽屉打开态 / 关闭态：只在 inject() 里二选一注入（都是移动端专用块）
+DRAWER_CSS_OPEN: str = """
+@media (max-width:768px){
+  /* 自建抽屉：直接接管原生侧栏，不使用它自带的开合箭头 */
+  [data-testid="stSidebar"]{
+    display:block !important;
+    visibility:visible !important;
+    position:fixed !important;
+    left:0 !important;
+    top:0 !important;
+    bottom:0 !important;
+    width:min(86vw,340px) !important;
+    min-width:0 !important;
+    max-width:340px !important;
+    height:100vh;
+    height:100dvh;
+    transform:translateX(0) !important;
+    z-index:999996 !important;
+    border-radius:0 16px 16px 0;
+    border-right:1px solid var(--line-strong);
+    box-shadow:0 12px 32px -8px rgba(16,24,22,.28), 0 0 0 1px rgba(16,24,22,.06);
+    overscroll-behavior:contain;
+    padding-top:56px;
+    /* 与关闭态成对：可见性立即生效，只让 transform 走 240ms 滑入 */
+    pointer-events:auto !important;
+    transition:transform 240ms cubic-bezier(.32,.72,0,1), visibility 0s linear 0s !important;
+  }
+  /* 压住上面这条 !important：减动效用户不吃 240ms 滑入（必须排在本块内、且在 transition 之后） */
+  @media (prefers-reduced-motion: reduce){
+    [data-testid="stSidebar"]{ transition:none !important; }
+  }
+  [data-testid="stSidebar"] > div:first-child{
+    padding:0 16px calc(16px + max(12px, env(safe-area-inset-bottom)));
+  }
+  /* 自带箭头与我们冲突，移动端隐藏 */
+  [data-testid="stSidebarCollapsedControl"]{ display:none !important; }
+  /* 开关压在抽屉之上：抽屉 999996 / 遮罩 999995 / 开关 999999 */
+  .st-key-nav_toggle_wrap .stButton > button::before{
+    background:
+      linear-gradient(45deg, transparent 47%, var(--text-primary) 47% 53%, transparent 53%),
+      linear-gradient(-45deg, transparent 47%, var(--text-primary) 47% 53%, transparent 53%);
+  }
+  /* 遮罩是真按钮，整屏可点、挡住抽屉外的滚动 */
+  .st-key-nav_backdrop{
+    position:fixed !important;
+    inset:0 !important;
+    z-index:999995 !important;
+  }
+  .st-key-nav_backdrop .stButton > button{
+    width:100vw; height:100vh; height:100dvh;
+    border:0;
+    border-radius:0;
+    padding:0;
+    background:rgba(16,24,22,.32);
+    box-shadow:none;
+    color:transparent;
+    font-size:0;
+    cursor:pointer;
+    touch-action:none;
+    overscroll-behavior:contain;
+  }
+  .st-key-nav_backdrop .stButton > button p{ font-size:0; }
+}
+"""
+
+DRAWER_CSS_CLOSED: str = """
+@media (max-width:768px){
+  /* 关闭态不动 stSidebar 的 display：display:none 会和原生滑出动画打架、rerun 首帧闪。
+     但只靠原生离屏不够硬（iOS 边缘命中 + Tab 仍会进抽屉），故补成对的两道纯 CSS：
+     visibility → 不可见、不可聚焦；pointer-events → 不可点。transform 与打开态成对。 */
+  [data-testid="stSidebar"]{
+    visibility:hidden;
+    pointer-events:none;
+    transform:translateX(-100%) !important;
+    transition:transform 180ms cubic-bezier(.4,0,1,1), visibility 0s linear 180ms;
+  }
+  /* 减动效用户不吃 180ms 滑出，可见性立即置灰（与打开态对称） */
+  @media (prefers-reduced-motion: reduce){
+    [data-testid="stSidebar"]{ transition:none !important; visibility:hidden; }
+  }
+  /* 关闭态只收掉原生箭头 */
+  [data-testid="stSidebarCollapsedControl"]{ display:none !important; }
 }
 """
 
 
-def inject() -> None:
-    """把主题 CSS 注入当前页面。必须在 set_page_config 之后立刻调用。"""
-    st.markdown("<style>" + CSS + "</style>", unsafe_allow_html=True)
+def inject(nav_open: bool = False) -> None:
+    """把主题 CSS 注入当前页面。必须在 set_page_config 之后立刻调用。
+
+    nav_open 决定注入抽屉的打开态还是关闭态样式（两套都是移动端专用块）。
+    """
+    drawer = DRAWER_CSS_OPEN if nav_open else DRAWER_CSS_CLOSED
+    st.markdown(f"<style>{CSS}{drawer}</style>", unsafe_allow_html=True)
+    if nav_open:
+        st.markdown(
+            '<span class="sr-only" role="status">侧栏已打开</span>',
+            unsafe_allow_html=True,
+        )

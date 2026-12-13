@@ -44,8 +44,39 @@ st.set_page_config(
     layout="wide",
     initial_sidebar_state="expanded",
 )
+
+
+# ---------------------------------------------------------------- 状态初始化
+def init_state() -> None:
+    """只补缺失的键，绝不 clear()——clear() 会连对话一起清掉且清不掉 cache_resource。
+
+    必须先于 ui_theme.inject() 调用：inject 要读 nav_open 决定注入哪套抽屉样式。
+    """
+    fresh = {
+        "messages": [],
+        "pending_prompt": None,
+        "kb_sig": None,
+        "vectorstore": None,
+        "bm25": None,
+        "chunks": [],
+        "kb_status": "idle",  # idle | building | ready | failed
+        "kb_error": "",
+        "pending_clear_confirm": False,
+        "last_transcript_backup": [],
+        "flash_cleared": False,
+        "turn_msg": "",
+        "turn_tone": "idle",
+        "uploader_epoch": 0,
+        "nav_open": False,
+    }
+    for key, value in fresh.items():
+        st.session_state.setdefault(key, value)
+
+
+init_state()
+
 # 第一步：注入主题（config.toml 只负责亮色基座，中文栈与组件细节全部在这里）
-ui_theme.inject()
+ui_theme.inject(st.session_state.nav_open)
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_MODEL = "deepseek-chat"
@@ -106,26 +137,7 @@ class ApiError(RuntimeError):
 
 
 # ---------------------------------------------------------------- 状态初始化
-def init_state() -> None:
-    """只补缺失的键，绝不 clear()——clear() 会连对话一起清掉且清不掉 cache_resource。"""
-    fresh = {
-        "messages": [],
-        "pending_prompt": None,
-        "kb_sig": None,
-        "vectorstore": None,
-        "bm25": None,
-        "chunks": [],
-        "kb_status": "idle",  # idle | building | ready | failed
-        "kb_error": "",
-        "pending_clear_confirm": False,
-        "last_transcript_backup": [],
-        "flash_cleared": False,
-        "turn_msg": "",
-        "turn_tone": "idle",
-        "uploader_epoch": 0,
-    }
-    for key, value in fresh.items():
-        st.session_state.setdefault(key, value)
+# （定义已上移到 set_page_config 之后：inject 依赖 nav_open，必须更早就位）
 
 
 # ---------------------------------------------------------------- 文档解析与建库
@@ -368,8 +380,18 @@ def draw_chat_input(placeholder: str, disabled: bool):
         return st.chat_input(placeholder)
 
 
-# ---------------------------------------------------------------- 启动
-init_state()
+# ---------------------------------------------------------------- 启动（状态已在页面基座处初始化）
+# ================================================================ 移动端自建菜单开关 + 遮罩
+with st.container(key="nav_toggle_wrap"):
+    if st.button("关闭菜单" if st.session_state.nav_open else "打开菜单", key="nav_toggle"):
+        st.session_state.nav_open = not st.session_state.nav_open
+        st.rerun()
+
+if st.session_state.nav_open:
+    with st.container(key="nav_backdrop"):
+        if st.button("关闭菜单", key="nav_backdrop_btn"):
+            st.session_state.nav_open = False
+            st.rerun()
 
 # ================================================================ 侧边栏
 with st.sidebar:
@@ -397,20 +419,8 @@ with st.sidebar:
 
     st.caption(f"已选 {file_count} 个文件" if file_count else "尚未上传文档")
 
-    has_index = st.session_state.kb_status == "ready" or bool(st.session_state.chunks)
-    build_clicked = st.button(
-        "重建知识库" if has_index else "建立知识库",
-        type="primary",
-        use_container_width=True,
-        disabled=not file_count,
-        help="文件变动后需重建，对话会保留",
-    )
-
-    if st.button(
-        "移除全部文件",
-        use_container_width=True,
-        disabled=not file_count and not has_index,
-    ):
+    # 恒可用：复位成空知识库，保留对话（文件仍在用户设备，可重选，故不二次确认）
+    if st.button("新建知识库", use_container_width=True, help="清空已选文件与索引，对话保留"):
         st.session_state.kb_sig = None
         st.session_state.vectorstore = None
         st.session_state.bm25 = None
@@ -422,13 +432,25 @@ with st.sidebar:
         st.session_state.uploader_epoch += 1
         st.rerun()
 
+    build_clicked = st.button(
+        "添加全部文件",
+        type="primary",
+        use_container_width=True,
+        disabled=(not file_count) or st.session_state.kb_status == "building",
+        help="解析全部已选文件并建立索引",
+    )
+    if not file_count:
+        st.caption("先上传文档，再点此建库")
+    elif st.session_state.kb_status == "building":
+        st.caption("正在建立索引…")
+
     st.markdown('<div class="sb-div"></div>', unsafe_allow_html=True)
 
     st.markdown('<div class="sb-label">会话</div>', unsafe_allow_html=True)
     session_count_slot = st.empty()
     render_session_count(session_count_slot)
 
-    if st.button("开启新对话", use_container_width=True, disabled=not st.session_state.messages):
+    if st.button("开始新对话", use_container_width=True):  # 恒可用：空对话点它也无副作用
         st.session_state.last_transcript_backup = list(st.session_state.messages)
         st.session_state.messages = []
         st.session_state.pending_clear_confirm = False
@@ -443,6 +465,8 @@ with st.sidebar:
     ):
         st.session_state.pending_clear_confirm = True
         st.rerun()
+    if not st.session_state.messages:
+        st.caption("暂无对话可清空")
 
     if st.session_state.pending_clear_confirm:
         st.caption(f"确认清空 {len(st.session_state.messages)} 条消息？")
