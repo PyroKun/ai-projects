@@ -22,6 +22,7 @@
 
 from __future__ import annotations
 
+import inspect
 import io
 import json
 import os
@@ -75,8 +76,32 @@ def init_state() -> None:
 
 init_state()
 
+
+# ---------------------------------------------------------------- 主题注入（带版本兼容）
+def _theme_has_drawer() -> bool:
+    """ui_theme.inject 是否有 nav_open 参数，用来判断主题层版本。
+
+    部署时若 web_ui.py 更新了、ui_theme.py 还是旧版（无参数），
+    直接传参会 TypeError 整页白屏——这里按签名判断，不做 try/except 吞异常。
+    """
+    try:
+        return "nav_open" in inspect.signature(ui_theme.inject).parameters
+    except (TypeError, ValueError):
+        return False
+
+
+HAS_DRAWER = _theme_has_drawer()
+
+
+def _inject_theme() -> None:
+    if HAS_DRAWER:
+        ui_theme.inject(st.session_state.nav_open)
+    else:  # 旧版主题层：没有抽屉样式，退回无参调用，宁可少功能也不能白屏
+        ui_theme.inject()
+
+
 # 第一步：注入主题（config.toml 只负责亮色基座，中文栈与组件细节全部在这里）
-ui_theme.inject(st.session_state.nav_open)
+_inject_theme()
 
 DEEPSEEK_URL = "https://api.deepseek.com/chat/completions"
 DEEPSEEK_MODEL = "deepseek-chat"
@@ -382,16 +407,19 @@ def draw_chat_input(placeholder: str, disabled: bool):
 
 # ---------------------------------------------------------------- 启动（状态已在页面基座处初始化）
 # ================================================================ 移动端自建菜单开关 + 遮罩
-with st.container(key="nav_toggle_wrap"):
-    if st.button("关闭菜单" if st.session_state.nav_open else "打开菜单", key="nav_toggle"):
-        st.session_state.nav_open = not st.session_state.nav_open
-        st.rerun()
-
-if st.session_state.nav_open:
-    with st.container(key="nav_backdrop"):
-        if st.button("关闭菜单", key="nav_backdrop_btn"):
-            st.session_state.nav_open = False
+# 只有主题层支持抽屉时才渲染开关；旧版 ui_theme 下不显示一个点了没反应的按钮，
+# 此时移动端仍可走 Streamlit 自带的折叠入口。
+if HAS_DRAWER:
+    with st.container(key="nav_toggle_wrap"):
+        if st.button("关闭菜单" if st.session_state.nav_open else "打开菜单", key="nav_toggle"):
+            st.session_state.nav_open = not st.session_state.nav_open
             st.rerun()
+
+    if st.session_state.nav_open:
+        with st.container(key="nav_backdrop"):
+            if st.button("关闭菜单", key="nav_backdrop_btn"):
+                st.session_state.nav_open = False
+                st.rerun()
 
 # ================================================================ 侧边栏
 with st.sidebar:
