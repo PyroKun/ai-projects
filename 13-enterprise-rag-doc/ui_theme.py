@@ -120,10 +120,21 @@ header[data-testid="stHeader"]{
    3. 侧边栏
    ------------------------------------------------------------ */
 [data-testid="stSidebar"]{
-  width:var(--w-sidebar) !important;
-  min-width:var(--w-sidebar) !important;
   background:var(--bg-sidebar);
   border-right:1px solid var(--line-strong);
+}
+/* 宽度只在「展开态」生效。之前无条件 width:300px !important 会把 Streamlit 的收起
+   覆盖掉——内容收了，元素仍占 300px，于是左侧留一条空白、右侧内容伸展不了。 */
+[data-testid="stSidebar"][aria-expanded="true"]{
+  width:var(--w-sidebar);
+  min-width:var(--w-sidebar);
+}
+[data-testid="stSidebar"][aria-expanded="false"]{
+  width:0 !important;
+  min-width:0 !important;
+  max-width:0 !important;
+  border-right:none;
+  overflow:hidden;
 }
 [data-testid="stSidebar"] > div:first-child{
   padding:20px 16px 16px;
@@ -134,6 +145,64 @@ header[data-testid="stHeader"]{
 [data-testid="stSidebarCollapsedControl"] svg{
   color:var(--text-tertiary);
   fill:var(--text-tertiary);
+}
+/* 收起后的「重新展开」入口：Streamlit 只在侧栏收起时才渲染它，
+   做成明确的 36×36 方形按钮，避免用户收起后找不到回来的路。 */
+@media (min-width:769px){
+  /* 侧栏内的「收起」按钮：Streamlit 默认 visibility:hidden，只在悬停时闪现，
+     用户根本找不到入口。桌面端常显（半透明），悬停加实。 */
+  [data-testid="stSidebarCollapseButton"]{
+    visibility:visible;
+    opacity:.55;
+    transition:opacity .16s ease;
+  }
+  [data-testid="stSidebar"]:hover [data-testid="stSidebarCollapseButton"],
+  [data-testid="stSidebarCollapseButton"]:hover,
+  [data-testid="stSidebarCollapseButton"]:focus-within{
+    opacity:1;
+  }
+  [data-testid="stSidebarCollapseButton"] button{
+    width:32px;
+    height:32px;
+    min-height:32px;
+    padding:0;
+    border-radius:8px;
+    background:var(--bg-card);
+    border:1px solid var(--line-strong);
+    color:var(--text-secondary);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  [data-testid="stSidebarCollapseButton"] button:hover{
+    background:var(--bg-subtle);
+    color:var(--text-primary);
+  }
+  [data-testid="stSidebarCollapsedControl"]{
+    z-index:60;
+  }
+  [data-testid="stSidebarCollapsedControl"] button{
+    width:36px;
+    height:36px;
+    min-height:36px;
+    padding:0;
+    border-radius:8px;
+    background:var(--bg-card);
+    border:1px solid var(--line-strong);
+    box-shadow:var(--shadow-1);
+    color:var(--text-secondary);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  [data-testid="stSidebarCollapsedControl"] button:hover{
+    background:var(--bg-subtle);
+    color:var(--text-primary);
+  }
+  [data-testid="stSidebarCollapsedControl"] button:focus-visible{
+    outline:2px solid var(--brand-500);
+    outline-offset:2px;
+  }
 }
 [data-testid="stSidebar"] [data-testid="stWidgetLabel"] p,
 [data-testid="stSidebar"] label{
@@ -1215,14 +1284,129 @@ DRAWER_CSS_CLOSED: str = """
 }
 """
 
+# ------------------------------------------------------------ 桌面端侧栏开合
+# 为什么自建：Streamlit 1.6x 收起侧栏后**不再渲染任何展开入口**
+# （stSidebarCollapsedControl 在 DOM 里根本不存在），用户收起后无法回来。
+# 所以桌面端改由我们自己的按钮接管，两个方向都由 session_state 驱动。
+DESKTOP_CSS_BASE: str = """
+@media (min-width:769px){
+  /* 原生收起按钮两个方向都不够用，隐藏，避免和自建按钮并存 */
+  [data-testid="stSidebarCollapseButton"]{ display:none !important; }
 
-def inject(nav_open: bool = False) -> None:
+  /* Streamlit 的 header 是一条高 48px 的透明浮层，会吃掉落在顶部 48px 内的点击
+     （实测把侧栏顶部的收起按钮整块挡住）。让 header 本身穿透，只把它的子元素
+     （右上角工具栏 / Deploy 等）恢复可点。 */
+  [data-testid="stHeader"]{ pointer-events:none; }
+  [data-testid="stHeader"] > *{ pointer-events:auto; }
+
+  /* 展开态：收起按钮放在侧栏顶部右侧，是普通文档流元素——
+     不做 fixed 浮层，就不会被侧栏内容抢走点击（实测会被 stSidebarContent 拦截）。 */
+  .st-key-pc_nav_collapse{
+    display:flex;
+    /* Streamlit 的 stVerticalBlock 是纵向 flex：justify-content 控的是纵向，
+       横向要靠 align-items 才能把按钮推到右边。 */
+    align-items:flex-end;
+    justify-content:flex-start;
+    width:100%;
+    margin:0 0 6px;
+  }
+  .st-key-pc_nav_collapse .stButton{ margin-left:auto; }
+  .st-key-pc_nav_collapse .stButton > button,
+  .st-key-pc_nav_expand .stButton > button{
+    width:32px; height:32px; min-height:32px;
+    padding:0;
+    border-radius:8px;
+    background:var(--bg-card);
+    border:1px solid var(--line-strong);
+    color:var(--text-secondary);
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .st-key-pc_nav_collapse .stButton > button p,
+  .st-key-pc_nav_expand .stButton > button p{ font-size:0; line-height:0; }
+  .st-key-pc_nav_collapse .stButton > button::before,
+  .st-key-pc_nav_expand .stButton > button::before{
+    font-size:16px;
+    line-height:1;
+    color:currentColor;
+  }
+  .st-key-pc_nav_collapse .stButton > button:hover,
+  .st-key-pc_nav_expand .stButton > button:hover{
+    background:var(--bg-subtle);
+    color:var(--text-primary);
+  }
+  .st-key-pc_nav_collapse .stButton > button:focus-visible,
+  .st-key-pc_nav_expand .stButton > button:focus-visible{
+    outline:2px solid var(--brand-500);
+    outline-offset:2px;
+  }
+
+  /* 收起态：展开按钮浮在页面左上角。此时侧栏宽度为 0，不存在遮挡与抢点击。 */
+  .st-key-pc_nav_expand{
+    position:fixed;
+    top:12px;
+    left:12px;
+    z-index:80;
+  }
+  .st-key-pc_nav_expand .stButton > button{
+    width:36px; height:36px; min-height:36px;
+    box-shadow:var(--shadow-1);
+  }
+  .st-key-pc_nav_expand .stButton > button::before{ content:"\\203A"; }
+}
+@media (max-width:768px){
+  .st-key-pc_nav_collapse,
+  .st-key-pc_nav_expand{ display:none !important; }
+}
+"""
+
+# 展开态：收起按钮就在侧栏里，不需要额外定位；箭头朝左表示「可以收起」
+DESKTOP_CSS_OPEN: str = """
+@media (min-width:769px){
+  .st-key-pc_nav_collapse .stButton > button::before{ content:"\\2039"; }
+  /* 输入条是 fixed 且 left:0 会横跨整个视口，展开侧栏时左段会被侧栏压住
+     （实测「将不引用文档」被切成半句）。用 padding-left 让出侧栏宽度：
+     父盒变窄后，内层 max-width + margin:auto 就会在主区里居中，
+     与内容列共用同一条基准线。用 padding 而不是 left，是因为内层是相对父宽度居中的。 */
+  [data-testid="stBottom"]{
+    left:0 !important;
+    padding-left:var(--w-sidebar);
+    box-sizing:border-box;
+  }
+}
+"""
+
+# 收起态：侧栏宽度归零（关键：不留 300px 空白，右侧内容才能伸展）
+DESKTOP_CSS_CLOSED: str = """
+@media (min-width:769px){
+  [data-testid="stSidebar"]{
+    width:0 !important;
+    min-width:0 !important;
+    max-width:0 !important;
+    border-right:none;
+    overflow:hidden;
+    visibility:hidden;
+    pointer-events:none;
+  }
+  [data-testid="stBottom"]{ left:0 !important; padding-left:0; }
+}
+"""
+
+
+def inject(nav_open: bool = False, pc_nav: bool = True) -> None:
     """把主题 CSS 注入当前页面。必须在 set_page_config 之后立刻调用。
 
-    nav_open 决定注入抽屉的打开态还是关闭态样式（两套都是移动端专用块）。
+    nav_open：移动端抽屉开关（True=抽屉展开）。
+    pc_nav：桌面端侧栏是否展开（True=展开，默认值即初始态）。
+    两个状态分开，是因为移动端默认收起、桌面端默认展开，共用一个布尔会打架。
     """
     drawer = DRAWER_CSS_OPEN if nav_open else DRAWER_CSS_CLOSED
-    st.markdown(f"<style>{CSS}{drawer}</style>", unsafe_allow_html=True)
+    desktop = DESKTOP_CSS_OPEN if pc_nav else DESKTOP_CSS_CLOSED
+    st.markdown(
+        f"<style>{CSS}{DESKTOP_CSS_BASE}{desktop}{drawer}</style>",
+        unsafe_allow_html=True,
+    )
     if nav_open:
         st.markdown(
             '<span class="sr-only" role="status">侧栏已打开</span>',

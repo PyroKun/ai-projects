@@ -69,6 +69,7 @@ def init_state() -> None:
         "turn_tone": "idle",
         "uploader_epoch": 0,
         "nav_open": False,
+        "pc_nav": True,
     }
     for key, value in fresh.items():
         st.session_state.setdefault(key, value)
@@ -78,26 +79,26 @@ init_state()
 
 
 # ---------------------------------------------------------------- 主题注入（带版本兼容）
-def _theme_has_drawer() -> bool:
-    """ui_theme.inject 是否有 nav_open 参数，用来判断主题层版本。
-
-    部署时若 web_ui.py 更新了、ui_theme.py 还是旧版（无参数），
-    直接传参会 TypeError 整页白屏——这里按签名判断，不做 try/except 吞异常。
-    """
+def _theme_params() -> set:
+    """ui_theme.inject 支持哪些参数，用来判断主题层版本。"""
     try:
-        return "nav_open" in inspect.signature(ui_theme.inject).parameters
+        return set(inspect.signature(ui_theme.inject).parameters)
     except (TypeError, ValueError):
-        return False
+        return set()
 
 
-HAS_DRAWER = _theme_has_drawer()
+THEME_PARAMS = _theme_params()
+HAS_DRAWER = "nav_open" in THEME_PARAMS  # 移动端抽屉样式
+HAS_PC_NAV = "pc_nav" in THEME_PARAMS  # 桌面端自建开合
 
 
 def _inject_theme() -> None:
+    kwargs = {}
     if HAS_DRAWER:
-        ui_theme.inject(st.session_state.nav_open)
-    else:  # 旧版主题层：没有抽屉样式，退回无参调用，宁可少功能也不能白屏
-        ui_theme.inject()
+        kwargs["nav_open"] = st.session_state.nav_open
+    if HAS_PC_NAV:
+        kwargs["pc_nav"] = st.session_state.pc_nav
+    ui_theme.inject(**kwargs)
 
 
 # 第一步：注入主题（config.toml 只负责亮色基座，中文栈与组件细节全部在这里）
@@ -421,8 +422,23 @@ if HAS_DRAWER:
                 st.session_state.nav_open = False
                 st.rerun()
 
+# 桌面端自建开合：Streamlit 1.6x 收起侧栏后不渲染任何展开入口，只能自己接管。
+# 收起按钮放在侧栏顶部（普通流内元素，避免浮层被侧栏抢点击）；
+# 展开按钮只在收起态渲染，浮在左上角，此时侧栏宽度为 0，不存在遮挡。
+if HAS_PC_NAV and not st.session_state.pc_nav:
+    with st.container(key="pc_nav_expand"):
+        if st.button("展开功能列表", key="pc_nav_expand_btn"):
+            st.session_state.pc_nav = True
+            st.rerun()
+
 # ================================================================ 侧边栏
 with st.sidebar:
+    if HAS_PC_NAV:
+        with st.container(key="pc_nav_collapse"):
+            if st.button("收起功能列表", key="pc_nav_collapse_btn"):
+                st.session_state.pc_nav = False
+                st.rerun()
+
     st.markdown(BRAND_HTML, unsafe_allow_html=True)
     st.markdown('<div class="sb-label">知识库</div>', unsafe_allow_html=True)
 
