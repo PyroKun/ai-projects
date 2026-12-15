@@ -6,6 +6,7 @@ import streamlit as st
 
 from agent_core import run_agent
 from agent_tools import list_events
+from init_db import init_db
 
 st.set_page_config(
     page_title="企业级售后 Agent",
@@ -15,6 +16,10 @@ st.set_page_config(
     # 就被 340px 侧栏浮层遮掉 86% 屏幕。
     initial_sidebar_state="auto",
 )
+
+# 云端 /mount/src 只读、且仓库里的 db 可能缺表缺列：启动即自检建表。
+# 与 agent_tools 共用 resolve_db_path 的缓存结果，保证写操作也落在同一个库。
+DB_PATH = init_db()
 
 # ================================================================ 主题层（内联）
 # 单文件内联，不做独立 ui_theme.py：避免"web_ui 新 / theme 旧"两文件版本错配
@@ -584,7 +589,7 @@ if "operator_id" not in st.session_state:
 with st.sidebar:
     st.caption(f"当前操作员：`{st.session_state.operator_id}`")
     st.header("实时工单看板")
-    conn = sqlite3.connect('aftersales.db')
+    conn = sqlite3.connect(DB_PATH)
     df = pd.read_sql_query(
         "SELECT id, equipment_model, status, operator_id FROM tickets ORDER BY created_at DESC", conn)
     conn.close()

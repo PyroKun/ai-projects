@@ -24,7 +24,10 @@ import sqlite3
 import uuid
 from datetime import datetime, timedelta
 
-DB_PATH = "aftersales.db"
+from init_db import resolve_db_path
+
+# 云端 /mount/src 只读，必须走统一路径解析，否则会和 web_agent 连到两个不同的库
+DB_PATH = resolve_db_path()
 
 # 合法状态流转表：key 当前状态，value 允许流转到的状态集合
 LEGAL_TRANSITIONS = {
