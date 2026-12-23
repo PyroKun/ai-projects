@@ -1,9 +1,11 @@
-streamlit
-requests
-python-dotenv
-pandas
-pypdf
-langchain-community
-langchain-text-splitters
-faiss-cpu
-fastembed
+# 工业售后排障 Agent · 运行依赖
+# 运行环境：Python 3.11+（在 3.13 上验证）
+# 说明：初版依赖 langchain-community + faiss-cpu，faiss-cpu 在 Python 3.13 无稳定 wheel
+#       导致项目无法启动，已改用 fastembed + numpy
+
+streamlit>=1.36
+pandas>=2.0
+requests>=2.31
+python-dotenv>=1.0
+fastembed>=0.3
+numpy>=1.26
